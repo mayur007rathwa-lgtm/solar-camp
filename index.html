@@ -65,6 +65,10 @@ tr.tot td{background:var(--g);font-weight:bold}
 .tab{background:#fff;color:var(--b);border:1px solid var(--b2)}
 .tab.on{background:var(--b);color:#fff}
 .ok{color:#2e7d32;font-weight:bold}.no{color:var(--r)}
+th small{font-weight:normal;font-size:10px;opacity:.9}
+th.hol{background:#b45309}td.hc{background:#fff4e0}
+.holtag{display:inline-block;background:#fde68a;color:#7c2d12;border-radius:4px;padding:0 4px;font-size:10px;font-weight:bold;white-space:nowrap}
+.chip.hol{background:#fff4e0;border-color:#f59e0b}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .filters select{width:auto}
 .hide{display:none!important}
@@ -223,6 +227,14 @@ const n=v=>{const x=parseInt(v,10);return isNaN(x)?0:x};
 const dmy=d=>d?d.split("-").reverse().join("-"):"";
 const dayName=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{weekday:"long"});
 const isSun=d=>new Date(d+"T00:00:00").getDay()===0;
+/* Public holidays during camp period */
+const HOL={"2026-11-24":"Public Holiday"};
+const dSh=d=>dayName(d).slice(0,3);
+/* table header: 18-11 / Wed (+ Public Holiday) */
+const dHead=d=>`${dmy(d).slice(0,5)}<br><small>${dSh(d)}</small>${HOL[d]?`<br><small>${HOL[d]}</small>`:""}`;
+const thD=d=>`<th${HOL[d]?' class="hol"':""}>${dHead(d)}</th>`;
+/* dropdown / text label: 24-11-2026 (Tue) – Public Holiday */
+const dLab=d=>`${dmy(d)} (${dSh(d)})${HOL[d]?" – "+HOL[d]:""}`;
 
 /* ---------- API (with demo fallback) ---------- */
 async function api(body){
@@ -300,8 +312,8 @@ async function loadSdn(){
 function renderSdnTabs(){renderSum();renderAll();renderPhotos()}
 function initFilters(){
   const opt=(id,first,list,lab)=>{const e=$(id),v=e.value;e.innerHTML=`<option value="">${first}</option>`+list.map(x=>`<option value="${x}">${lab(x)}</option>`).join("");e.value=v};
-  opt("fSdn","All SDN",SDNS,x=>x);opt("fDate","All Dates",DATES,dmy);
-  opt("pSdn","All SDN",SDNS,x=>x);opt("pDate","All Dates",DATES,dmy);
+  opt("fSdn","All SDN",SDNS,x=>x);opt("fDate","All Dates",DATES,dLab);
+  opt("pSdn","All SDN",SDNS,x=>x);opt("pDate","All Dates",DATES,dLab);
 }
 function renderSdn(){
   // KPIs
@@ -316,10 +328,10 @@ function renderSdn(){
   $("dateChips").innerHTML=DATES.map(d=>{
     const done=myRows().some(r=>r.date===d&&r.village);
     const lk=isLocked(d);
-    return `<button class="chip ${d===S.date?"on":""} ${isSun(d)?"sun":""} ${done?"done":""} ${lk?"lock":""}" onclick="pickDate('${d}')">${dmy(d).slice(0,5)}<br><small>${lk?"🔒 ":""}${dayName(d).slice(0,3)}</small></button>`}).join("");
+    return `<button class="chip ${d===S.date?"on":""} ${isSun(d)?"sun":""} ${HOL[d]?"hol":""} ${done?"done":""} ${lk?"lock":""}" onclick="pickDate('${d}')">${dmy(d).slice(0,5)}<br><small>${lk?"🔒 ":""}${dSh(d)}</small>${HOL[d]?`<br><span class="holtag">${HOL[d]}</span>`:""}</button>`}).join("");
   // camps
   const list=myRows().filter(r=>r.date===S.date);
-  $("camps").innerHTML=`<p style="margin:4px 0 8px;font-weight:bold;color:var(--b)">${dmy(S.date)} – ${dayName(S.date)}${isSun(S.date)?" (Sunday – fill only if camp organised)":""}</p>`+
+  $("camps").innerHTML=`<p style="margin:4px 0 8px;font-weight:bold;color:var(--b)">${dmy(S.date)} – ${dayName(S.date)}${HOL[S.date]?` <span class="holtag">${HOL[S.date]}</span>`:""}${isSun(S.date)?" (Sunday – fill only if camp organised)":""}</p>`+
     (isLocked(S.date)?`<div class="lockbar">🔒 Date is over – entries of ${dmy(S.date)} are locked and cannot be edited. For any correction, please contact Division office.</div>`:"")+
     list.map((r,i)=>campHtml(r,i)).join("");
   list.forEach(r=>calc(r.id));
@@ -491,7 +503,7 @@ function renderPhotos(){
   const g={};ps.forEach(p=>{(g[p.entry_id]=g[p.entry_id]||[]).push(p)});
   const keys=Object.keys(g).sort((a,b)=>{const x=g[a][0],y=g[b][0];return (x.date+SDNS.indexOf(x.sdn)+a).localeCompare(y.date+SDNS.indexOf(y.sdn)+b)});
   $("phList").innerHTML=keys.length?`<p style="font-size:12px;color:var(--mut)">${ps.length} photos</p>`+keys.map(k=>{const p0=g[k][0],row=S.rows.find(r=>r.id===k);
-    return `<div class="card pcard"><h4>${dmy(p0.date)} · ${esc(p0.sdn)} · ${esc((row&&row.village)||p0.village||"-")} (${g[k].length})</h4>
+    return `<div class="card pcard"><h4>${dLab(p0.date)} · ${esc(p0.sdn)} · ${esc((row&&row.village)||p0.village||"-")} (${g[k].length})</h4>
     <div class="pgrid">${g[k].map(p=>`<div class="ph"><a href="${esc(p.view)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(thumb(p))}" alt="photo"></a></div>`).join("")}</div></div>`}).join("")
     :`<div class="card">No photos uploaded${fs||fd?" for this selection":""}.</div>`;
 }
@@ -506,7 +518,7 @@ async function loadAll(keep){
   await loadPhotos();
   initFilters();
   renderPhotos();
-  if(!$("rDate").options.length){$("rDate").innerHTML=DATES.map(d=>`<option value="${d}">${dmy(d)}</option>`).join("");
+  if(!$("rDate").options.length){$("rDate").innerHTML=DATES.map(d=>`<option value="${d}">${dLab(d)}</option>`).join("");
     const td=new Date().toISOString().slice(0,10);$("rDate").value=DATES.includes(td)?td:DATES[0];}
   renderRep();
   if(!$("admSdn").options.length)$("admSdn").innerHTML=SDNS.map(s=>`<option>${s}</option>`).join("");
@@ -536,23 +548,23 @@ function sumTable(title,first,a,lab){
   <tr class="tot"><td colspan="2">TOTAL</td>${sumVals(a.tot).map(v=>`<td>${v}</td>`).join("")}</tr></table></div></div>`;
 }
 function renderSum(){
-  const a=agg("sdn",SDNS),t=a.tot,dw=agg("date",DATES),lab=k=>`${dmy(k)} (${dayName(k).slice(0,3)})`;
+  const a=agg("sdn",SDNS),t=a.tot,dw=agg("date",DATES),lab=k=>`${dmy(k)} (${dSh(k)})${HOL[k]?` <span class="holtag">${HOL[k]}</span>`:""}`;
   $("d_sum").innerHTML=`<div class="kpis" style="margin-bottom:12px"><div class="kpi"><span>Camps Planned</span><b>${t.camps}</b></div><div class="kpi"><span>Target</span><b>${t.target}</b></div><div class="kpi"><span>Registration</span><b>${t.reg}</b></div><div class="kpi"><span>Vendor Selection</span><b>${t.vendor}</b></div><div class="kpi"><span>Installation</span><b>${t.install}</b></div><div class="kpi"><span>Achievement</span><b>${t.ach==null?"-":(t.ach*100).toFixed(1)+"%"}</b></div></div>`+
   (isAdm()?sumTable("SDN-wise Summary","SDN",a,k=>k)+sumTable("Date-wise Summary","Date",dw,lab)
           :sumTable(`Date-wise Summary – ${esc(S.login)} SDN`,"Date",dw,lab));
 }
 function renderStatus(){
   const last={};S.rows.forEach(r=>{if(r.updated_at)last[r.sdn]=r.updated_at});
-  $("d_status").innerHTML=`<div class="card"><b style="color:var(--b)">Village entry status (✓ = village entered, ✗ = pending)</b><div class="tbl" style="margin-top:8px"><table><tr><th>SDN</th>${DATES.map(d=>`<th>${dmy(d).slice(0,5)}</th>`).join("")}<th>Last Updated</th></tr>
-  ${SDNS.map(s=>`<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.rows.filter(r=>r.sdn===s&&r.date===d&&r.village).length;return `<td class="${c?"ok":"no"}">${c?"✓"+(c>1?" "+c:""):"✗"}</td>`}).join("")}<td>${esc(last[s]||"-")}</td></tr>`).join("")}</table></div></div>
-  <div class="card"><b style="color:var(--b)">Photo upload status (No. of photos)</b><div class="tbl" style="margin-top:8px"><table><tr><th>SDN</th>${DATES.map(d=>`<th>${dmy(d).slice(0,5)}</th>`).join("")}<th>Total</th></tr>
-  ${SDNS.map(s=>{const t=S.photos.filter(p=>p.sdn===s).length;return `<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.photos.filter(p=>p.sdn===s&&p.date===d).length;return `<td class="${c?"ok":"no"}">${c||"✗"}</td>`}).join("")}<td><b>${t}</b></td></tr>`}).join("")}</table></div></div>`;
+  $("d_status").innerHTML=`<div class="card"><b style="color:var(--b)">Village entry status (✓ = village entered, ✗ = pending)</b><div class="tbl" style="margin-top:8px"><table><tr><th>SDN</th>${DATES.map(thD).join("")}<th>Last Updated</th></tr>
+  ${SDNS.map(s=>`<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.rows.filter(r=>r.sdn===s&&r.date===d&&r.village).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c?"✓"+(c>1?" "+c:""):"✗"}</td>`}).join("")}<td>${esc(last[s]||"-")}</td></tr>`).join("")}</table></div></div>
+  <div class="card"><b style="color:var(--b)">Photo upload status (No. of photos)</b><div class="tbl" style="margin-top:8px"><table><tr><th>SDN</th>${DATES.map(thD).join("")}<th>Total</th></tr>
+  ${SDNS.map(s=>{const t=S.photos.filter(p=>p.sdn===s).length;return `<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.photos.filter(p=>p.sdn===s&&p.date===d).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c||"✗"}</td>`}).join("")}<td><b>${t}</b></td></tr>`}).join("")}</table></div></div>`;
 }
 function renderAll(){
   const fs=$("fSdn").value,fd=$("fDate").value;
   const rs=S.rows.filter(r=>(!fs||r.sdn===fs)&&(!fd||r.date===fd));
   $("allTbl").innerHTML=`<table><tr><th>Sr.</th>${COLS.map(c=>`<th>${c[1]}</th>`).join("")}<th>Pending</th><th>Achievement %</th><th>Remarks</th><th>Last Updated</th></tr>
-  ${rs.map((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);return `<tr><td>${i+1}</td>${COLS.map(([f])=>`<td class="${NUM.includes(f)?"":"l"}">${esc(f==="date"?dmy(r[f]):r[f])}</td>`).join("")}<td>${r.target===""?"":n(r.target)-reg}</td><td>${n(r.target)?(reg*100/n(r.target)).toFixed(1)+"%":""}</td><td class="l">${esc(r.remarks)}</td><td>${esc(r.updated_at)}</td></tr>`}).join("")}</table>`;
+  ${rs.map((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);return `<tr><td>${i+1}</td>${COLS.map(([f])=>f==="date"?`<td class="l${HOL[r.date]?" hc":""}">${dmy(r.date)}<br><small>${dSh(r.date)}</small>${HOL[r.date]?` <span class="holtag">${HOL[r.date]}</span>`:""}</td>`:`<td class="${NUM.includes(f)?"":"l"}">${esc(r[f])}</td>`).join("")}<td>${r.target===""?"":n(r.target)-reg}</td><td>${n(r.target)?(reg*100/n(r.target)).toFixed(1)+"%":""}</td><td class="l">${esc(r.remarks)}</td><td>${esc(r.updated_at)}</td></tr>`}).join("")}</table>`;
 }
 function downloadXlsx(){
   if(typeof XLSX==="undefined"){alert("Excel library not loaded. Check internet.");return}
@@ -561,15 +573,15 @@ function downloadXlsx(){
   const H=["Sr. No.","Date","Day",...COLS.slice(1).map(c=>c[1]),"Registration Pending (Nos.)","Achievement %","Remarks","Photos (Nos.)","Last Updated"];
   const data=[["MADHYA GUJARAT VIJ COMPANY LIMITED – BODELI DIVISION"+(isAdm()?"":" – "+S.login.toUpperCase()+" SDN")],["PM Surya Ghar: Muft Bijli Yojana – Solar Registration & Vendor Selection Camp Planning (18-11-2026 to 30-11-2026)"],[],H];
   S.rows.forEach((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);
-    data.push([i+1,dmy(r.date),dayName(r.date),...COLS.slice(1).map(([f])=>NUM.includes(f)?(r[f]===""?"":n(r[f])):r[f]),r.target===""?"":n(r.target)-reg,n(r.target)?+(reg/n(r.target)).toFixed(3):"",r.remarks,S.photos.filter(p=>p.entry_id===r.id).length,r.updated_at])});
-  const ws=XLSX.utils.aoa_to_sheet(data);ws["!cols"]=H.map((h,i)=>({wch:i<3?11:Math.min(Math.max(h.length,12),24)}));
+    data.push([i+1,dmy(r.date),dayName(r.date)+(HOL[r.date]?" ("+HOL[r.date]+")":""),...COLS.slice(1).map(([f])=>NUM.includes(f)?(r[f]===""?"":n(r[f])):r[f]),r.target===""?"":n(r.target)-reg,n(r.target)?+(reg/n(r.target)).toFixed(3):"",r.remarks,S.photos.filter(p=>p.entry_id===r.id).length,r.updated_at])});
+  const ws=XLSX.utils.aoa_to_sheet(data);ws["!cols"]=H.map((h,i)=>({wch:i===2?24:i<3?11:Math.min(Math.max(h.length,12),24)}));
   ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:H.length-1}},{s:{r:1,c:0},e:{r:1,c:H.length-1}}];
   const S1=[];
   if(isAdm()){const a=agg("sdn",SDNS);S1.push(["SDN-wise Summary"],["Sr. No.","SDN",...SUMH]);
     a.rows.forEach((o,i)=>S1.push([i+1,o.k,...sumVals(o)]));S1.push(["TOTAL","",...sumVals(a.tot)]);S1.push([]);}
-  S1.push([isAdm()?"Date-wise Summary":`Date-wise Summary – ${S.login} SDN`],["Sr. No.","Date",...SUMH]);const b=agg("date",DATES);
-  b.rows.forEach((o,i)=>S1.push([i+1,dmy(o.k),...sumVals(o)]));S1.push(["TOTAL","",...sumVals(b.tot)]);
-  const ws2=XLSX.utils.aoa_to_sheet(S1);ws2["!cols"]=[{wch:7},{wch:14},...SUMH.map(()=>({wch:14}))];
+  S1.push([isAdm()?"Date-wise Summary":`Date-wise Summary – ${S.login} SDN`],["Sr. No.","Date","Day",...SUMH]);const b=agg("date",DATES);
+  b.rows.forEach((o,i)=>S1.push([i+1,dmy(o.k),dayName(o.k)+(HOL[o.k]?" ("+HOL[o.k]+")":""),...sumVals(o)]));S1.push(["TOTAL","","",...sumVals(b.tot)]);
+  const ws2=XLSX.utils.aoa_to_sheet(S1);ws2["!cols"]=[{wch:7},{wch:14},{wch:14},...SUMH.map(()=>({wch:14}))];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Planning");XLSX.utils.book_append_sheet(wb,ws2,"Summary");
   XLSX.writeFile(wb,`Solar_Camp_Planning_${who}_${new Date().toLocaleDateString("en-GB").replace(/\//g,"-")}.xlsx`);
 }
