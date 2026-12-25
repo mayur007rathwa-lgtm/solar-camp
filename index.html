@@ -206,8 +206,8 @@ const NUM=["target","reg_upto","reg_above","vendor","install"];
 const dRange=(from,to)=>{const a=[];for(let d=new Date(from+"T00:00:00Z"),e=new Date(to+"T00:00:00Z");d<=e;d.setUTCDate(d.getUTCDate()+1))a.push(d.toISOString().slice(0,10));return a};
 const GROUPS=[
   {k:"mgvcl",name:"MGVCL Camps",file:"Solar_Camp_Planning",target:"25",dates:dRange("2026-11-18","2026-11-30")},
-  /* target "" = 25 is filled automatically when village name is entered, so dates without a camp do not add to Target */
-  {k:"coll",name:"Collector office Camps",file:"Collector_Office_Camps",target:"",dates:dRange("2026-12-18","2027-01-30")}];
+  /* zeroTarget = Target is always 0 in this group (not editable), so Pending is 0 and Achievement is "-" */
+  {k:"coll",name:"Collector office Camps",file:"Collector_Office_Camps",target:"0",zeroTarget:true,dates:dRange("2026-12-18","2027-01-30")}];
 const grpOf=d=>GROUPS.find(g=>g.dates.includes(d))||GROUPS[0];
 let G=GROUPS[0],DATES=G.dates; /* selected group and its dates */
 const COLS=[["date","Date"],["sdn","SDN"],["village","Village / Location"],["venue","Camp Venue"],
@@ -234,6 +234,8 @@ function applyLock(){
 }
 const curSdn=()=>isAdm()?$("admSdn").value:S.login;
 const gRows=()=>S.rows.filter(r=>grpOf(r.date)===G); /* rows of selected group */
+/* Pending = Target - Registration; 0 where the group has no target */
+const pendOf=(tgt,reg)=>G.zeroTarget?0:n(tgt)-reg;
 const gPhotos=()=>S.photos.filter(p=>grpOf(p.date)===G);
 const myRows=()=>gRows().filter(r=>r.sdn===curSdn());
 const $=id=>document.getElementById(id);
@@ -262,7 +264,7 @@ const PLAN={
   Kawant:{"2026-12-23":"Kawant","2027-01-20":"Panvad"},
   Bodeli:{"2026-12-29":"Bodeli","2027-01-05":"Jabugam","2027-01-07":"Tadkachla","2027-01-19":"Modasar","2027-01-21":"Ranbhun","2027-01-29":"Morkhala"},
   Naswadi:{"2026-12-30":"Naswadi","2027-01-08":"Kolu","2027-01-13":"Sindhi Kuva"}};
-function baseCamp(d,s){const o=blank(d,s,1),v=(PLAN[s]||{})[d];if(v){o.village=v;o.venue=PLAN_VENUE;o.target="25"}return o}
+function baseCamp(d,s){const o=blank(d,s,1),v=(PLAN[s]||{})[d];if(v){o.village=v;o.venue=PLAN_VENUE}return o}
 /* programme camps shown on page but not yet written in the Google Sheet */
 const unsavedPlan=()=>S.rows.filter(r=>r.village&&!S.serverIds.has(r.id)&&!S.changed.has(r.id));
 
@@ -298,10 +300,11 @@ function demoApi(b){
     return {ok:true,saved:b.rows.length,at};
   }
 }
-function blank(d,s,k){const o={id:`${d}_${s}_${k}`,date:d,sdn:s,target:k===1?grpOf(d).target:""};COLS.forEach(([f])=>{if(!(f in o))o[f]=""});return o}
+function blank(d,s,k){const o={id:`${d}_${s}_${k}`,date:d,sdn:s,target:k===1||grpOf(d).zeroTarget?grpOf(d).target:""};COLS.forEach(([f])=>{if(!(f in o))o[f]=""});return o}
 
 /* Dates not yet in the Google Sheet: show a blank base camp. It goes to the sheet only when filled and saved. */
 function addMissing(sdns){
+  S.rows.forEach(r=>{if(grpOf(r.date).zeroTarget)r.target="0"});
   const have=new Set(S.rows.map(r=>r.id));
   GROUPS.forEach(g=>g.dates.forEach(d=>sdns.forEach(s=>{if(!have.has(`${d}_${s}_1`))S.rows.push(baseCamp(d,s))})));
   S.rows.sort((a,b)=>(a.date+SDNS.indexOf(a.sdn)+a.id).localeCompare(b.date+SDNS.indexOf(b.sdn)+b.id));
@@ -397,7 +400,7 @@ function renderSdn(){
 }
 function inp(r,f,ph,type){
   const t=type||"text",im=NUM.includes(f)||f.endsWith("mobile")?'inputmode="numeric"':"";
-  return `<input data-id="${r.id}" data-f="${f}" type="${t}" ${im} value="${esc(r[f])}" placeholder="${ph||""}" oninput="edit(this)" ${f.endsWith("mobile")?'maxlength="10"':""}>`;
+  return `<input data-id="${r.id}" data-f="${f}" type="${t}" ${im} value="${esc(r[f])}" placeholder="${ph||""}" oninput="edit(this)" ${f==="target"&&grpOf(r.date).zeroTarget?"readonly":""} ${f.endsWith("mobile")?'maxlength="10"':""}>`;
 }
 function sel(r,f){
   return `<select data-id="${r.id}" data-f="${f}" onchange="edit(this)"><option value="">-- Select --</option>${DESIG.map(x=>`<option ${r[f]===x?"selected":""}>${x}</option>`).join("")}</select>`;
@@ -433,13 +436,11 @@ function edit(el){
   let v=el.value;
   if(NUM.includes(f)||f.endsWith("mobile")){v=v.replace(/\D/g,"");el.value=v}
   r[f]=v;
-  if(f==="village"&&v&&r.target===""&&!grpOf(r.date).target&&/_1$/.test(r.id)){ /* default target 25 for a planned Collector camp */
-    r.target="25";const te=document.querySelector(`[data-id="${r.id}"][data-f="target"]`);if(te)te.value="25"}
   S.dirty=true;S.changed.add(r.id);setMsg("Unsaved changes");calc(r.id);
 }
 function calc(id){
   const r=S.rows.find(x=>x.id===id);const reg=n(r.reg_upto)+n(r.reg_above);
-  const pend=r.target===""?"-":n(r.target)-reg,ach=n(r.target)?(reg*100/n(r.target)).toFixed(1)+"%":"-";
+  const pend=r.target===""?"-":pendOf(r.target,reg),ach=n(r.target)?(reg*100/n(r.target)).toFixed(1)+"%":"-";
   $("k_"+id).innerHTML=`<span>Total Registration: <b>${reg}</b></span><span>Pending: <b>${pend}</b></span><span>Achievement: <b>${ach}</b></span>`;
   const w=[];
   if(r.village){const ag=[1,2,3].filter(k=>r[`a${k}_name`]).length;if(ag<3)w.push(`Only ${ag} agency entered (minimum 3 required).`)}
@@ -603,8 +604,8 @@ function dTab(b){
   if(ed&&isAdm()){setMsg("");renderSdn()}
 }
 function agg(key,keys){
-  const out=keys.map(k=>{const rs=gRows().filter(r=>r[key]===k);const o={k,camps:rs.filter(r=>r.village).length};NUM.forEach(f=>o[f]=rs.reduce((a,r)=>a+n(r[f]),0));o.reg=o.reg_upto+o.reg_above;o.pend=o.target-o.reg;o.ach=o.target?o.reg/o.target:null;return o});
-  const t={k:"TOTAL",camps:0};NUM.forEach(f=>t[f]=0);out.forEach(o=>{t.camps+=o.camps;NUM.forEach(f=>t[f]+=o[f])});t.reg=t.reg_upto+t.reg_above;t.pend=t.target-t.reg;t.ach=t.target?t.reg/t.target:null;
+  const out=keys.map(k=>{const rs=gRows().filter(r=>r[key]===k);const o={k,camps:rs.filter(r=>r.village).length};NUM.forEach(f=>o[f]=rs.reduce((a,r)=>a+n(r[f]),0));o.reg=o.reg_upto+o.reg_above;o.pend=pendOf(o.target,o.reg);o.ach=o.target?o.reg/o.target:null;return o});
+  const t={k:"TOTAL",camps:0};NUM.forEach(f=>t[f]=0);out.forEach(o=>{t.camps+=o.camps;NUM.forEach(f=>t[f]+=o[f])});t.reg=t.reg_upto+t.reg_above;t.pend=pendOf(t.target,t.reg);t.ach=t.target?t.reg/t.target:null;
   return {rows:out,tot:t};
 }
 const SUMH=["Camps Planned","Target Registration","Reg. Up to 2.18 KW","Reg. Above 2.18 KW","Total Registration","Vendor Selection","Installation","Registration Pending","Achievement %"];
@@ -631,7 +632,7 @@ function renderAll(){
   const fs=$("fSdn").value,fd=$("fDate").value;
   const rs=gRows().filter(r=>(!fs||r.sdn===fs)&&(!fd||r.date===fd));
   $("allTbl").innerHTML=`<table><tr><th>Sr.</th>${COLS.map(c=>`<th>${c[1]}</th>`).join("")}<th>Pending</th><th>Achievement %</th><th>Remarks</th><th>Last Updated</th></tr>
-  ${rs.map((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);return `<tr><td>${i+1}</td>${COLS.map(([f])=>f==="date"?`<td class="l${HOL[r.date]?" hc":""}">${dmy(r.date)}<br><small>${dSh(r.date)}</small>${HOL[r.date]?` <span class="holtag">${HOL[r.date]}</span>`:""}</td>`:`<td class="${NUM.includes(f)?"":"l"}">${esc(r[f])}</td>`).join("")}<td>${r.target===""?"":n(r.target)-reg}</td><td>${n(r.target)?(reg*100/n(r.target)).toFixed(1)+"%":""}</td><td class="l">${esc(r.remarks)}</td><td>${esc(r.updated_at)}</td></tr>`}).join("")}</table>`;
+  ${rs.map((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);return `<tr><td>${i+1}</td>${COLS.map(([f])=>f==="date"?`<td class="l${HOL[r.date]?" hc":""}">${dmy(r.date)}<br><small>${dSh(r.date)}</small>${HOL[r.date]?` <span class="holtag">${HOL[r.date]}</span>`:""}</td>`:`<td class="${NUM.includes(f)?"":"l"}">${esc(r[f])}</td>`).join("")}<td>${r.target===""?"":pendOf(r.target,reg)}</td><td>${n(r.target)?(reg*100/n(r.target)).toFixed(1)+"%":""}</td><td class="l">${esc(r.remarks)}</td><td>${esc(r.updated_at)}</td></tr>`}).join("")}</table>`;
 }
 function downloadXlsx(){
   if(typeof XLSX==="undefined"){alert("Excel library not loaded. Check internet.");return}
@@ -640,7 +641,7 @@ function downloadXlsx(){
   const H=["Sr. No.","Date","Day",...COLS.slice(1).map(c=>c[1]),"Registration Pending (Nos.)","Achievement %","Remarks","Photos (Nos.)","Last Updated"];
   const data=[["MADHYA GUJARAT VIJ COMPANY LIMITED – BODELI DIVISION"+(isAdm()?"":" – "+S.login.toUpperCase()+" SDN")],[`PM Surya Ghar: Muft Bijli Yojana – Solar Registration & Vendor Selection Camp Planning – ${G.name} (${dmy(DATES[0])} to ${dmy(DATES[DATES.length-1])})`],[],H];
   gRows().forEach((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);
-    data.push([i+1,dmy(r.date),dayName(r.date)+(HOL[r.date]?" ("+HOL[r.date]+")":""),...COLS.slice(1).map(([f])=>NUM.includes(f)?(r[f]===""?"":n(r[f])):r[f]),r.target===""?"":n(r.target)-reg,n(r.target)?+(reg/n(r.target)).toFixed(3):"",r.remarks,S.photos.filter(p=>p.entry_id===r.id).length,r.updated_at])});
+    data.push([i+1,dmy(r.date),dayName(r.date)+(HOL[r.date]?" ("+HOL[r.date]+")":""),...COLS.slice(1).map(([f])=>NUM.includes(f)?(r[f]===""?"":n(r[f])):r[f]),r.target===""?"":pendOf(r.target,reg),n(r.target)?+(reg/n(r.target)).toFixed(3):"",r.remarks,S.photos.filter(p=>p.entry_id===r.id).length,r.updated_at])});
   const ws=XLSX.utils.aoa_to_sheet(data);ws["!cols"]=H.map((h,i)=>({wch:i===2?24:i<3?11:Math.min(Math.max(h.length,12),24)}));
   ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:H.length-1}},{s:{r:1,c:0},e:{r:1,c:H.length-1}}];
   const S1=[];
