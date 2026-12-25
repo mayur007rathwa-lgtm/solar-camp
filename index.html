@@ -207,7 +207,10 @@ const dRange=(from,to)=>{const a=[];for(let d=new Date(from+"T00:00:00Z"),e=new 
 const GROUPS=[
   {k:"mgvcl",name:"MGVCL Camps",file:"Solar_Camp_Planning",target:"25",dates:dRange("2026-11-18","2026-11-30")},
   /* zeroTarget = Target is always 0 in this group (not editable), so Pending is 0 and Achievement is "-" */
-  {k:"coll",name:"Collector office Camps",file:"Collector_Office_Camps",target:"0",zeroTarget:true,dates:dRange("2026-12-18","2027-01-30")}];
+  {k:"coll",name:"Collector office Camps",file:"Collector_Office_Camps",target:"0",zeroTarget:true,extra:["Sankheda","Koshindra"],dates:dRange("2026-12-18","2027-01-30")}];
+/* extra = SDNs of Dabhoi Division whose camps are shown only in Division login, only in this group */
+const ALL_SDNS=[...SDNS,...GROUPS.flatMap(g=>g.extra||[])];
+const gSdns=()=>[...SDNS,...(G.extra||[])];
 const grpOf=d=>GROUPS.find(g=>g.dates.includes(d))||GROUPS[0];
 let G=GROUPS[0],DATES=G.dates; /* selected group and its dates */
 const COLS=[["date","Date"],["sdn","SDN"],["village","Village / Location"],["venue","Camp Venue"],
@@ -253,7 +256,7 @@ const thD=d=>`<th${HOL[d]?' class="hol"':""}>${dHead(d)}</th>`;
 /* dropdown / text label: 24-11-2026 (Tue) – Public Holiday */
 const dLab=d=>`${dmy(d)} (${dSh(d)})${HOL[d]?" – "+HOL[d]:""}`;
 
-/* Collector office camp programme (31 camps of 6 SDNs, from the letter). Used only when the date + SDN is not yet in the Google Sheet. */
+/* Collector office camp programme (39 camps, from the letter). Used only when the date + SDN is not yet in the Google Sheet. */
 const PLAN_VENUE="Gram Panchayat Office";
 const PLAN={
   Chhotaudepur:{"2026-12-18":"Vasedi"},
@@ -263,7 +266,9 @@ const PLAN={
     "2027-01-20":"Unchapan","2027-01-22":"Moti Tejavav","2027-01-28":"Kadachhala"},
   Kawant:{"2026-12-23":"Kawant","2027-01-20":"Panvad"},
   Bodeli:{"2026-12-29":"Bodeli","2027-01-05":"Jabugam","2027-01-07":"Tadkachla","2027-01-19":"Modasar","2027-01-21":"Ranbhun","2027-01-29":"Morkhala"},
-  Naswadi:{"2026-12-30":"Naswadi","2027-01-08":"Kolu","2027-01-13":"Sindhi Kuva"}};
+  Naswadi:{"2026-12-30":"Naswadi","2027-01-08":"Kolu","2027-01-13":"Sindhi Kuva"},
+  Sankheda:{"2026-12-24":"Bahadurpur","2027-01-12":"Gundicha","2027-01-22":"Anandpura","2027-01-28":"Vasna"},
+  Koshindra:{"2026-12-31":"Koshindra","2027-01-06":"Chalamali","2027-01-13":"Tandalja","2027-01-27":"Mankni"}};
 function baseCamp(d,s){const o=blank(d,s,1),v=(PLAN[s]||{})[d];if(v){o.village=v;o.venue=PLAN_VENUE}return o}
 /* programme camps shown on page but not yet written in the Google Sheet */
 const unsavedPlan=()=>S.rows.filter(r=>r.village&&!S.serverIds.has(r.id)&&!S.changed.has(r.id));
@@ -295,7 +300,7 @@ function demoApi(b){
     if(role==="ADMIN"){const ids=new Set(up.map(r=>r.id)),del=new Set((b.deleted||[]).filter(id=>!/_1$/.test(id)));
       all=all.filter(r=>!ids.has(r.id)&&!del.has(r.id)).concat(up);}
     else all=all.filter(r=>r.sdn!==b.login).concat(up);
-    all.sort((a,c)=>(a.date+SDNS.indexOf(a.sdn)+a.id).localeCompare(c.date+SDNS.indexOf(c.sdn)+c.id));
+    all.sort((a,c)=>(a.date+ALL_SDNS.indexOf(a.sdn)+a.id).localeCompare(c.date+ALL_SDNS.indexOf(c.sdn)+c.id));
     localStorage.setItem("solarDemo",JSON.stringify(all));
     return {ok:true,saved:b.rows.length,at};
   }
@@ -306,8 +311,8 @@ function blank(d,s,k){const o={id:`${d}_${s}_${k}`,date:d,sdn:s,target:k===1||gr
 function addMissing(sdns){
   S.rows.forEach(r=>{if(grpOf(r.date).zeroTarget)r.target="0"});
   const have=new Set(S.rows.map(r=>r.id));
-  GROUPS.forEach(g=>g.dates.forEach(d=>sdns.forEach(s=>{if(!have.has(`${d}_${s}_1`))S.rows.push(baseCamp(d,s))})));
-  S.rows.sort((a,b)=>(a.date+SDNS.indexOf(a.sdn)+a.id).localeCompare(b.date+SDNS.indexOf(b.sdn)+b.id));
+  GROUPS.forEach(g=>g.dates.forEach(d=>[...sdns,...(isAdm()?g.extra||[]:[])].forEach(s=>{if(!have.has(`${d}_${s}_1`))S.rows.push(baseCamp(d,s))})));
+  S.rows.sort((a,b)=>(a.date+ALL_SDNS.indexOf(a.sdn)+a.id).localeCompare(b.date+ALL_SDNS.indexOf(b.sdn)+b.id));
 }
 
 /* ---------- camp group tabs (MGVCL Camps / Collector office Camps) ---------- */
@@ -370,9 +375,10 @@ async function loadSdn(){
 /* SDN read-only tabs (data = own SDN rows only, as returned by server) */
 function renderSdnTabs(){renderSum();renderAll();renderPhotos()}
 function initFilters(){
-  const opt=(id,first,list,lab)=>{const e=$(id),v=e.value;e.innerHTML=`<option value="">${first}</option>`+list.map(x=>`<option value="${x}">${lab(x)}</option>`).join("");e.value=v};
-  opt("fSdn","All SDN",SDNS,x=>x);opt("fDate","All Dates",DATES,dLab);
-  opt("pSdn","All SDN",SDNS,x=>x);opt("pDate","All Dates",DATES,dLab);
+  const opt=(id,first,list,lab)=>{const e=$(id),v=e.value;e.innerHTML=`<option value="">${first}</option>`+list.map(x=>`<option value="${x}">${lab(x)}</option>`).join("");e.value=list.includes(v)?v:""};
+  opt("fSdn","All SDN",gSdns(),x=>x);opt("fDate","All Dates",DATES,dLab);
+  if(isAdm()){const e=$("admSdn"),v=e.value;e.innerHTML=gSdns().map(s=>`<option>${s}</option>`).join("");e.value=gSdns().includes(v)?v:SDNS[0]}
+  opt("pSdn","All SDN",gSdns(),x=>x);opt("pDate","All Dates",DATES,dLab);
 }
 function renderSdn(){
   // KPIs
@@ -461,7 +467,7 @@ async function saveAll(){
   /* Division: changed rows. SDN: rows already in sheet + changed rows (untouched blank dates are not sent) */
   const chk=S.rows.filter(r=>S.changed.has(r.id)||(!isAdm()&&S.serverIds.has(r.id)));
   const plan=unsavedPlan();
-  const goTo=r=>{if(isAdm())$("admSdn").value=r.sdn;pickDate(r.date)};
+  const goTo=r=>{if(grpOf(r.date)!==G)pickGrp(grpOf(r.date).k);if(isAdm())$("admSdn").value=r.sdn;pickDate(r.date)};
   const bad=chk.filter(r=>["je_mobile","a1_mobile","a2_mobile","a3_mobile"].some(f=>r[f]&&r[f].length!==10));
   if(bad.length){setMsg(`Mobile No. must be 10 digits (check ${bad[0].sdn} ${dmy(bad[0].date)}).`,true);goTo(bad[0]);return}
   if(isAdm()&&!S.changed.size&&!S.deleted.size&&!plan.length){setMsg("No changes to save.");return}
@@ -473,10 +479,20 @@ async function saveAll(){
       const have=new Set(l.rows.map(r=>r.id));chk.push(...plan.filter(r=>!have.has(r.id)));
       if(isAdm()&&!chk.length&&!S.deleted.size){await loadAll(true);setMsg("No changes to save.");$("saveBtn").disabled=false;return}
     }
-    const body={action:"save",login:S.login,pin:S.pin,rows:chk};
-    if(isAdm())body.deleted=[...S.deleted];
-    const r=await api(body);
-    if(r.ok){body.rows.forEach(x=>S.serverIds.add(x.id));S.dirty=false;S.changed.clear();S.deleted.clear();setMsg(`Saved successfully (${r.at})`,false,true);
+    /* Dabhoi Division SDNs go in a separate call, so that the 6 SDNs are saved even if the old Code.gs is running */
+    const main=chk.filter(r=>SDNS.includes(r.sdn)),extra=chk.filter(r=>!SDNS.includes(r.sdn));
+    const send=(rows,del)=>api({action:"save",login:S.login,pin:S.pin,rows,...(isAdm()?{deleted:del}:{})});
+    let r=main.length||S.deleted.size||!extra.length?await send(main,[...S.deleted]):{ok:true};
+    if(r.ok&&extra.length){
+      const x=await send(extra,[]);
+      if(!x.ok){
+        main.forEach(m=>{S.serverIds.add(m.id);S.changed.delete(m.id)});S.deleted.clear();S.dirty=S.changed.size>0;
+        setMsg(`${main.length?"6 SDNs saved. ":""}Sankheda / Koshindra NOT saved: ${/Invalid SDN/.test(x.error)?"new Code.gs is not deployed yet.":x.error}`,true);
+        $("saveBtn").disabled=false;return;
+      }
+      r=x;
+    }
+    if(r.ok){chk.forEach(x=>S.serverIds.add(x.id));S.dirty=false;S.changed.clear();S.deleted.clear();setMsg(`Saved successfully (${r.at})`,false,true);
       if(isAdm())await loadAll(true);else{renderSdn();renderSdnTabs()}}else setMsg(r.error,true);
   }catch(e){setMsg("Network error – data not saved. Try again.",true)}
   $("saveBtn").disabled=false;
@@ -497,7 +513,7 @@ function renderRep(){
   if(!$("repTxt")||!$("rDate").value)return;
   const d=$("rDate").value,cum=$("rType").value==="cum";
   const pick=r=>cum?r.date<=d:r.date===d;
-  const sum=sdn=>{const o={inst:0,ven:0,up:0,ab:0};gRows().filter(r=>(!sdn||r.sdn===sdn)&&pick(r)).forEach(r=>{o.inst+=n(r.install);o.ven+=n(r.vendor);o.up+=n(r.reg_upto);o.ab+=n(r.reg_above)});return o};
+  const sum=sdn=>{const o={inst:0,ven:0,up:0,ab:0};gRows().filter(r=>(sdn?r.sdn===sdn:SDNS.includes(r.sdn))&&pick(r)).forEach(r=>{o.inst+=n(r.install);o.ven+=n(r.vendor);o.up+=n(r.reg_upto);o.ab+=n(r.reg_above)});return o};
   const blk=o=>`(1) Nos of RTS Commissioned: ${p2(o.inst)}\n(2) Nos of Vendors selected: ${p2(o.ven)}\n(3) Nos of new application rec'd upto 2.18 KW: ${p2(o.up)}`+(o.ab?`\nAbove 2.18 KW – ${p2(o.ab)} nos.`:"");
   const t=sum(null),tot=t.up+t.ab;
   const dd=d.split("-").reverse().join("/");
@@ -571,7 +587,7 @@ function renderPhotos(){
   const fs=$("pSdn").value,fd=$("pDate").value;
   const ps=gPhotos().filter(p=>(!fs||p.sdn===fs)&&(!fd||p.date===fd));
   const g={};ps.forEach(p=>{(g[p.entry_id]=g[p.entry_id]||[]).push(p)});
-  const keys=Object.keys(g).sort((a,b)=>{const x=g[a][0],y=g[b][0];return (x.date+SDNS.indexOf(x.sdn)+a).localeCompare(y.date+SDNS.indexOf(y.sdn)+b)});
+  const keys=Object.keys(g).sort((a,b)=>{const x=g[a][0],y=g[b][0];return (x.date+ALL_SDNS.indexOf(x.sdn)+a).localeCompare(y.date+ALL_SDNS.indexOf(y.sdn)+b)});
   $("phList").innerHTML=keys.length?`<p style="font-size:12px;color:var(--mut)">${ps.length} photos</p>`+keys.map(k=>{const p0=g[k][0],row=S.rows.find(r=>r.id===k);
     return `<div class="card pcard"><h4>${dLab(p0.date)} · ${esc(p0.sdn)} · ${esc((row&&row.village)||p0.village||"-")} (${g[k].length})</h4>
     <div class="pgrid">${g[k].map(p=>`<div class="ph"><a href="${esc(p.view)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(thumb(p))}" alt="photo"></a></div>`).join("")}</div></div>`}).join("")
@@ -589,7 +605,6 @@ async function loadAll(keep){
   initFilters();
   renderPhotos();
   renderRep();
-  if(!$("admSdn").options.length)$("admSdn").innerHTML=SDNS.map(s=>`<option>${s}</option>`).join("");
   showSt();
   renderSum();renderStatus();renderAll();if(!$("sdnView").classList.contains("hide"))renderSdn();
 }
@@ -616,7 +631,7 @@ function sumTable(title,first,a,lab){
   <tr class="tot"><td colspan="2">TOTAL</td>${sumVals(a.tot).map(v=>`<td>${v}</td>`).join("")}</tr></table></div></div>`;
 }
 function renderSum(){
-  const a=agg("sdn",SDNS),t=a.tot,dw=agg("date",DATES),lab=k=>`${dmy(k)} (${dSh(k)})${HOL[k]?` <span class="holtag">${HOL[k]}</span>`:""}`;
+  const a=agg("sdn",gSdns()),t=a.tot,dw=agg("date",DATES),lab=k=>`${dmy(k)} (${dSh(k)})${HOL[k]?` <span class="holtag">${HOL[k]}</span>`:""}`;
   $("d_sum").innerHTML=`<div class="kpis" style="margin-bottom:12px"><div class="kpi"><span>Camps Planned</span><b>${t.camps}</b></div><div class="kpi"><span>Target</span><b>${t.target}</b></div><div class="kpi"><span>Registration</span><b>${t.reg}</b></div><div class="kpi"><span>Vendor Selection</span><b>${t.vendor}</b></div><div class="kpi"><span>Installation</span><b>${t.install}</b></div><div class="kpi"><span>Achievement</span><b>${t.ach==null?"-":(t.ach*100).toFixed(1)+"%"}</b></div></div>`+
   (isAdm()?sumTable("SDN-wise Summary","SDN",a,k=>k)+sumTable("Date-wise Summary","Date",dw,lab)
           :sumTable(`Date-wise Summary – ${esc(S.login)} SDN`,"Date",dw,lab));
@@ -624,9 +639,9 @@ function renderSum(){
 function renderStatus(){
   const last={};gRows().forEach(r=>{if(r.updated_at)last[r.sdn]=r.updated_at});
   $("d_status").innerHTML=`<div class="card"><b style="color:var(--b)">Village entry status (✓ = village entered, ✗ = pending)</b><div class="tbl" style="margin-top:8px"><table><tr><th>SDN</th>${DATES.map(thD).join("")}<th>Last Updated</th></tr>
-  ${SDNS.map(s=>`<tr><td class="l">${s}</td>${DATES.map(d=>{const c=gRows().filter(r=>r.sdn===s&&r.date===d&&r.village).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c?"✓"+(c>1?" "+c:""):"✗"}</td>`}).join("")}<td>${esc(last[s]||"-")}</td></tr>`).join("")}</table></div></div>
+  ${gSdns().map(s=>`<tr><td class="l">${s}</td>${DATES.map(d=>{const c=gRows().filter(r=>r.sdn===s&&r.date===d&&r.village).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c?"✓"+(c>1?" "+c:""):"✗"}</td>`}).join("")}<td>${esc(last[s]||"-")}</td></tr>`).join("")}</table></div></div>
   <div class="card"><b style="color:var(--b)">Photo upload status (No. of photos)</b><div class="tbl" style="margin-top:8px"><table><tr><th>SDN</th>${DATES.map(thD).join("")}<th>Total</th></tr>
-  ${SDNS.map(s=>{const t=gPhotos().filter(p=>p.sdn===s).length;return `<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.photos.filter(p=>p.sdn===s&&p.date===d).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c||"✗"}</td>`}).join("")}<td><b>${t}</b></td></tr>`}).join("")}</table></div></div>`;
+  ${gSdns().map(s=>{const t=gPhotos().filter(p=>p.sdn===s).length;return `<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.photos.filter(p=>p.sdn===s&&p.date===d).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c||"✗"}</td>`}).join("")}<td><b>${t}</b></td></tr>`}).join("")}</table></div></div>`;
 }
 function renderAll(){
   const fs=$("fSdn").value,fd=$("fDate").value;
@@ -645,7 +660,7 @@ function downloadXlsx(){
   const ws=XLSX.utils.aoa_to_sheet(data);ws["!cols"]=H.map((h,i)=>({wch:i===2?24:i<3?11:Math.min(Math.max(h.length,12),24)}));
   ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:H.length-1}},{s:{r:1,c:0},e:{r:1,c:H.length-1}}];
   const S1=[];
-  if(isAdm()){const a=agg("sdn",SDNS);S1.push(["SDN-wise Summary"],["Sr. No.","SDN",...SUMH]);
+  if(isAdm()){const a=agg("sdn",gSdns());S1.push(["SDN-wise Summary"],["Sr. No.","SDN",...SUMH]);
     a.rows.forEach((o,i)=>S1.push([i+1,o.k,...sumVals(o)]));S1.push(["TOTAL","",...sumVals(a.tot)]);S1.push([]);}
   S1.push([isAdm()?"Date-wise Summary":`Date-wise Summary – ${S.login} SDN`],["Sr. No.","Date","Day",...SUMH]);const b=agg("date",DATES);
   b.rows.forEach((o,i)=>S1.push([i+1,dmy(o.k),dayName(o.k)+(HOL[o.k]?" ("+HOL[o.k]+")":""),...sumVals(o)]));S1.push(["TOTAL","","",...sumVals(b.tot)]);

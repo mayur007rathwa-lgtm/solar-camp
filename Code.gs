@@ -8,6 +8,8 @@
  */
 
 var SDNS = ['Bodeli', 'Pavijetpur', 'Tejgadh', 'Chhotaudepur', 'Kawant', 'Naswadi'];
+/* Dabhoi Division SDNs: only Division login can enter their camps (no own login) */
+var ALL_SDNS = SDNS.concat(['Sankheda', 'Koshindra']);
 var START = new Date(2026, 10, 18), END = new Date(2026, 10, 30);
 var DEFAULT_TARGET = 25;
 
@@ -124,7 +126,7 @@ function saveRows(user, rows, deleted) {
     var byId = {}, del = {};
     rows.forEach(function (r) {
       if (sdn && r.sdn !== sdn) throw new Error('You can save only ' + sdn + ' SDN rows');
-      if (SDNS.indexOf(r.sdn) < 0) throw new Error('Invalid SDN: ' + r.sdn);
+      if (ALL_SDNS.indexOf(r.sdn) < 0) throw new Error('Invalid SDN: ' + r.sdn);
       byId[r.id] = r;
     });
     (deleted || []).forEach(function (id) { if (!/_1$/.test(id)) del[id] = true; });
@@ -140,7 +142,7 @@ function saveRows(user, rows, deleted) {
     }
     Object.keys(byId).forEach(function (k) { if (admin || byId[k].date >= today) keep.push(toArr(byId[k], now, user.login)); });
     keep = [keep[0]].concat(keep.slice(1).sort(function (a, b) {
-      return (a[1] + SDNS.indexOf(a[2]) + a[0]).localeCompare(b[1] + SDNS.indexOf(b[2]) + b[0]);
+      return (a[1] + ALL_SDNS.indexOf(a[2]) + a[0]).localeCompare(b[1] + ALL_SDNS.indexOf(b[2]) + b[0]);
     }));
     sh.getRange(2, 1, Math.max(sh.getLastRow() - 1, 1), FIELDS.length).clearContent();
     sh.getRange(1, 1, keep.length, FIELDS.length).setNumberFormat('@').setValues(keep);
@@ -215,7 +217,7 @@ function listPhotos(sdn) {
 function uploadPhoto(user, req) {
   var admin = user.role === 'ADMIN';
   if (!admin && req.sdn !== user.login) return { ok: false, error: 'You can upload only ' + user.login + ' SDN photos' };
-  if (SDNS.indexOf(req.sdn) < 0) return { ok: false, error: 'Invalid SDN' };
+  if (ALL_SDNS.indexOf(req.sdn) < 0) return { ok: false, error: 'Invalid SDN' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(req.date || '')) return { ok: false, error: 'Invalid date' };
   if (!req.data) return { ok: false, error: 'No photo data' };
   if (!admin && req.date < Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd'))
