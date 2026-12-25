@@ -63,12 +63,17 @@ tr.tot td{background:var(--g);font-weight:bold}
 .tbl{overflow:auto;max-height:70vh;border:1px solid var(--bd);border-radius:6px}
 .tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .tab{background:#fff;color:var(--b);border:1px solid var(--b2)}
+.gbar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.gtab{background:#fff;color:var(--b);border:2px solid var(--b2);border-radius:8px;padding:10px 8px;min-height:44px;font-weight:bold;font-size:14px;line-height:1.3}
+.gtab small{display:block;font-weight:normal;font-size:11px;margin-top:2px}
+.gtab.on{background:var(--b);color:#fff;border-color:var(--b)}
 .tab.on{background:var(--b);color:#fff}
 .ok{color:#2e7d32;font-weight:bold}.no{color:var(--r)}
 th small{font-weight:normal;font-size:10px;opacity:.9}
 th.hol{background:#b45309}td.hc{background:#fff4e0}
 .holtag{display:inline-block;background:#fde68a;color:#7c2d12;border-radius:4px;padding:0 4px;font-size:10px;font-weight:bold;white-space:nowrap}
 .chip.hol{background:#fff4e0;border-color:#f59e0b}
+.chip.on.sun,.chip.on.hol{background:var(--b);color:#fff}
 .filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
 .filters select{width:auto}
 .hide{display:none!important}
@@ -87,7 +92,7 @@ th.hol{background:#b45309}td.hc{background:#fff4e0}
 <header>
   <div>
     <h1>MGVCL – Bodeli Division</h1>
-    <p>PM Surya Ghar: Solar Registration &amp; Vendor Selection Camp Planning (18-11-2026 to 30-11-2026)</p>
+    <p>PM Surya Ghar: Solar Registration &amp; Vendor Selection Camp Planning <span id="hdPer">(18-11-2026 to 30-11-2026)</span></p>
   </div>
   <div id="stBar" class="stbar hide">
     <span class="dot"></span><span id="stTxt" class="sttxt"></span>
@@ -132,6 +137,7 @@ th.hol{background:#b45309}td.hc{background:#fff4e0}
 
   <!-- DIVISION VIEW -->
   <div id="divView" class="hide">
+    <div class="gbar" id="grpBar"></div>
     <div class="tabs">
       <button class="tab sdnOnly hide" id="sdnEntryTab" data-t="edit" onclick="dTab(this)">✏ Camp Entry</button>
       <button class="tab on" data-t="sum" onclick="dTab(this)">Summary</button>
@@ -155,7 +161,7 @@ th.hol{background:#b45309}td.hc{background:#fff4e0}
       <div class="card">
         <div class="filters">
           <select id="rDate" onchange="renderRep()"></select>
-          <select id="rType" onchange="renderRep()"><option value="day">Date-wise</option><option value="cum">Cumulative (from 18-11-2026)</option></select>
+          <select id="rType" onchange="renderRep()"><option value="day">Date-wise</option><option value="cum" id="rCum">Cumulative (from 18-11-2026)</option></select>
         </div>
         <textarea id="repTxt" rows="22" style="font-family:Arial,sans-serif;font-size:13px;background:#fff" readonly></textarea>
         <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap">
@@ -196,7 +202,14 @@ function pinToggle(){$("pinBox").classList.toggle("hide",$("lgUser").value!=="Di
 const SDNS=["Bodeli","Pavijetpur","Tejgadh","Chhotaudepur","Kawant","Naswadi"];
 const DESIG=["Dy. Engineer","Jr. Engineer","Line Inspector","Line Man","Asst. Line Man","Vidyut Sahayak","Jr. Assistant","Meter Reader","Helper","Outsourced Staff"];
 const NUM=["target","reg_upto","reg_above","vendor","install"];
-const DATES=(()=>{const a=[];for(let d=18;d<=30;d++)a.push(`2026-11-${d}`);return a})();
+/* Camp groups = main tabs. A camp belongs to a group by its date (from / to). */
+const dRange=(from,to)=>{const a=[];for(let d=new Date(from+"T00:00:00Z"),e=new Date(to+"T00:00:00Z");d<=e;d.setUTCDate(d.getUTCDate()+1))a.push(d.toISOString().slice(0,10));return a};
+const GROUPS=[
+  {k:"mgvcl",name:"MGVCL Camps",file:"Solar_Camp_Planning",target:"25",dates:dRange("2026-11-18","2026-11-30")},
+  /* target "" = 25 is filled automatically when village name is entered, so dates without a camp do not add to Target */
+  {k:"coll",name:"Collector office Camps",file:"Collector_Office_Camps",target:"",dates:dRange("2026-12-18","2027-01-30")}];
+const grpOf=d=>GROUPS.find(g=>g.dates.includes(d))||GROUPS[0];
+let G=GROUPS[0],DATES=G.dates; /* selected group and its dates */
 const COLS=[["date","Date"],["sdn","SDN"],["village","Village / Location"],["venue","Camp Venue"],
 ["je_name","JE / DE Name"],["je_desig","JE / DE Designation"],["je_mobile","JE / DE Mobile"],
 ["s1_name","Staff Name - 1"],["s1_desig","Designation - 1"],["s2_name","Staff Name - 2"],["s2_desig","Designation - 2"],
@@ -220,7 +233,9 @@ function applyLock(){
   $("addCampBtn").classList.toggle("hide",lk);
 }
 const curSdn=()=>isAdm()?$("admSdn").value:S.login;
-const myRows=()=>S.rows.filter(r=>r.sdn===curSdn());
+const gRows=()=>S.rows.filter(r=>grpOf(r.date)===G); /* rows of selected group */
+const gPhotos=()=>S.photos.filter(p=>grpOf(p.date)===G);
+const myRows=()=>gRows().filter(r=>r.sdn===curSdn());
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const n=v=>{const x=parseInt(v,10);return isNaN(x)?0:x};
@@ -228,13 +243,28 @@ const dmy=d=>d?d.split("-").reverse().join("-"):"";
 const dayName=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{weekday:"long"});
 const isSun=d=>new Date(d+"T00:00:00").getDay()===0;
 /* Public holidays during camp period */
-const HOL={"2026-11-24":"Public Holiday"};
+const HOL={"2026-11-24":"Public Holiday","2026-12-25":"Public Holiday","2027-01-14":"Public Holiday","2027-01-26":"Public Holiday"};
 const dSh=d=>dayName(d).slice(0,3);
 /* table header: 18-11 / Wed (+ Public Holiday) */
 const dHead=d=>`${dmy(d).slice(0,5)}<br><small>${dSh(d)}</small>${HOL[d]?`<br><small>${HOL[d]}</small>`:""}`;
 const thD=d=>`<th${HOL[d]?' class="hol"':""}>${dHead(d)}</th>`;
 /* dropdown / text label: 24-11-2026 (Tue) – Public Holiday */
 const dLab=d=>`${dmy(d)} (${dSh(d)})${HOL[d]?" – "+HOL[d]:""}`;
+
+/* Collector office camp programme (31 camps of 6 SDNs, from the letter). Used only when the date + SDN is not yet in the Google Sheet. */
+const PLAN_VENUE="Gram Panchayat Office";
+const PLAN={
+  Chhotaudepur:{"2026-12-18":"Vasedi"},
+  Tejgadh:{"2026-12-19":"Tejgadh","2026-12-22":"Puniyavant","2026-12-30":"Rangpur","2027-01-05":"Zoz","2027-01-07":"Kadwal","2027-01-12":"Khatas",
+    "2027-01-19":"Bhikhapura","2027-01-21":"Gadh","2027-01-27":"Kundal","2027-01-29":"Bar"},
+  Pavijetpur:{"2026-12-22":"Jetpur","2026-12-24":"Suskal","2026-12-29":"Ratanpur","2026-12-31":"Bhensavahi","2027-01-06":"Hirpari","2027-01-08":"Pavi",
+    "2027-01-20":"Unchapan","2027-01-22":"Moti Tejavav","2027-01-28":"Kadachhala"},
+  Kawant:{"2026-12-23":"Kawant","2027-01-20":"Panvad"},
+  Bodeli:{"2026-12-29":"Bodeli","2027-01-05":"Jabugam","2027-01-07":"Tadkachla","2027-01-19":"Modasar","2027-01-21":"Ranbhun","2027-01-29":"Morkhala"},
+  Naswadi:{"2026-12-30":"Naswadi","2027-01-08":"Kolu","2027-01-13":"Sindhi Kuva"}};
+function baseCamp(d,s){const o=blank(d,s,1),v=(PLAN[s]||{})[d];if(v){o.village=v;o.venue=PLAN_VENUE;o.target="25"}return o}
+/* programme camps shown on page but not yet written in the Google Sheet */
+const unsavedPlan=()=>S.rows.filter(r=>r.village&&!S.serverIds.has(r.id)&&!S.changed.has(r.id));
 
 /* ---------- API (with demo fallback) ---------- */
 async function api(body){
@@ -245,7 +275,7 @@ async function api(body){
 function demoApi(b){
   if(b.pin!=="1234") return {ok:false,error:"Invalid login or PIN"};
   let all=JSON.parse(localStorage.getItem("solarDemo")||"null");
-  if(!all){all=[];DATES.forEach(d=>SDNS.forEach(s=>all.push(blank(d,s,1))));}
+  if(!all){all=[];GROUPS[0].dates.forEach(d=>SDNS.forEach(s=>all.push(blank(d,s,1))));}
   const role=b.login==="Division"?"ADMIN":"SDN";
   if(b.action==="login") return {ok:true,role,login:b.login};
   if(b.action==="list") return {ok:true,rows:role==="ADMIN"?all:all.filter(r=>r.sdn===b.login)};
@@ -268,7 +298,35 @@ function demoApi(b){
     return {ok:true,saved:b.rows.length,at};
   }
 }
-function blank(d,s,k){const o={id:`${d}_${s}_${k}`,date:d,sdn:s,target:k===1?"25":""};COLS.forEach(([f])=>{if(!(f in o))o[f]=""});return o}
+function blank(d,s,k){const o={id:`${d}_${s}_${k}`,date:d,sdn:s,target:k===1?grpOf(d).target:""};COLS.forEach(([f])=>{if(!(f in o))o[f]=""});return o}
+
+/* Dates not yet in the Google Sheet: show a blank base camp. It goes to the sheet only when filled and saved. */
+function addMissing(sdns){
+  const have=new Set(S.rows.map(r=>r.id));
+  GROUPS.forEach(g=>g.dates.forEach(d=>sdns.forEach(s=>{if(!have.has(`${d}_${s}_1`))S.rows.push(baseCamp(d,s))})));
+  S.rows.sort((a,b)=>(a.date+SDNS.indexOf(a.sdn)+a.id).localeCompare(b.date+SDNS.indexOf(b.sdn)+b.id));
+}
+
+/* ---------- camp group tabs (MGVCL Camps / Collector office Camps) ---------- */
+function useGrp(g){
+  G=g;DATES=g.dates;
+  const t=todayIST(),a=dmy(DATES[0]),b=dmy(DATES[DATES.length-1]);
+  S.date=DATES.includes(t)?t:DATES[0];
+  $("hdPer").textContent=`(${a} to ${b})`;
+  $("grpBar").innerHTML=GROUPS.map(x=>`<button class="gtab ${x===G?"on":""}" onclick="pickGrp('${x.k}')">${x.name}<small>${dmy(x.dates[0])} to ${dmy(x.dates[x.dates.length-1])}</small></button>`).join("");
+  $("rCum").textContent=`Cumulative (from ${a})`;
+  $("rDate").innerHTML=DATES.map(d=>`<option value="${d}">${dLab(d)}</option>`).join("");$("rDate").value=S.date;
+  $("fDate").value="";$("pDate").value="";
+}
+function pickGrp(k){
+  const g=GROUPS.find(x=>x.k===k);if(g===G)return;
+  useGrp(g);initFilters();showSt();renderSum();renderAll();renderPhotos();
+  if(isAdm()){renderStatus();renderRep()}
+  renderSdn();
+}
+/* first opening: group running today, else the latest one started */
+function firstGrp(){const t=todayIST();useGrp(GROUPS.filter(g=>g.dates[0]<=t).pop()||GROUPS[0])}
+const showSt=()=>setSt(`${isAdm()?"Division":S.login} · ${gRows().filter(r=>r.village).length} villages planned`);
 
 /* ---------- login ---------- */
 async function doLogin(){
@@ -287,7 +345,7 @@ function logout(){
   sessionStorage.removeItem("solarLogin");location.reload();
 }
 async function start(){
-  $("loginView").classList.add("hide");$("stBar").classList.remove("hide");
+  $("loginView").classList.add("hide");$("stBar").classList.remove("hide");firstGrp();
   if(S.role==="ADMIN"){$("divView").appendChild($("sdnView"));$("divView").classList.remove("hide");await loadAll();}
   else{ /* SDN: same tab bar as Division, but only own SDN data (Camp Entry, Summary, All Entries, Photos, Excel) */
     $("divView").appendChild($("sdnView"));$("divView").classList.remove("hide");
@@ -302,10 +360,8 @@ async function loadSdn(){
   setMsg("Loading...");
   const r=await api({action:"list",login:S.login,pin:S.pin});
   if(!r.ok){setMsg(r.error,true);return}
-  S.rows=r.rows;S.serverIds=new Set(r.rows.map(x=>x.id));if(!S.rows.length)DATES.forEach(d=>S.rows.push(blank(d,S.login,1)));
+  S.rows=r.rows;S.serverIds=new Set(r.rows.map(x=>x.id));S.changed.clear();S.deleted.clear();addMissing([S.login]);
   await loadPhotos();
-  const today=todayIST();
-  if(!S.loaded&&DATES.includes(today))S.date=today;S.loaded=true;
   setMsg("");initFilters();renderSdn();renderSdnTabs();
 }
 /* SDN read-only tabs (data = own SDN rows only, as returned by server) */
@@ -319,7 +375,7 @@ function renderSdn(){
   // KPIs
   const t=myRows().reduce((a,r)=>{NUM.forEach(f=>a[f]+=n(r[f]));if(r.village)a.v++;return a},{target:0,reg_upto:0,reg_above:0,vendor:0,install:0,v:0});
   const reg=t.reg_upto+t.reg_above;
-  if(!isAdm())setSt(`${S.login} · ${myRows().filter(r=>r.village).length} villages planned`);
+  if(!isAdm())showSt();
   $("sdnKpi").innerHTML=`<div class="kpi"><span>SDN</span><b>${esc(curSdn())}</b></div>
    <div class="kpi"><span>Villages Planned</span><b>${t.v}</b></div><div class="kpi"><span>Target</span><b>${t.target}</b></div>
    <div class="kpi"><span>Registration</span><b>${reg}</b></div><div class="kpi"><span>Vendor Selection</span><b>${t.vendor}</b></div>
@@ -329,6 +385,8 @@ function renderSdn(){
     const done=myRows().some(r=>r.date===d&&r.village);
     const lk=isLocked(d);
     return `<button class="chip ${d===S.date?"on":""} ${isSun(d)?"sun":""} ${HOL[d]?"hol":""} ${done?"done":""} ${lk?"lock":""}" onclick="pickDate('${d}')">${dmy(d).slice(0,5)}<br><small>${lk?"🔒 ":""}${dSh(d)}</small>${HOL[d]?`<br><span class="holtag">${HOL[d]}</span>`:""}</button>`}).join("");
+  const on=$("dateChips").querySelector(".on"),box=$("dateChips"); // keep selected date visible
+  if(on){const x=on.offsetLeft-box.offsetLeft;if(x<box.scrollLeft||x+on.offsetWidth>box.scrollLeft+box.clientWidth)box.scrollLeft=x-8}
   // camps
   const list=myRows().filter(r=>r.date===S.date);
   $("camps").innerHTML=`<p style="margin:4px 0 8px;font-weight:bold;color:var(--b)">${dmy(S.date)} – ${dayName(S.date)}${HOL[S.date]?` <span class="holtag">${HOL[S.date]}</span>`:""}${isSun(S.date)?" (Sunday – fill only if camp organised)":""}</p>`+
@@ -374,7 +432,10 @@ function edit(el){
   if(isLocked(r.date)){renderSdn();return}
   let v=el.value;
   if(NUM.includes(f)||f.endsWith("mobile")){v=v.replace(/\D/g,"");el.value=v}
-  r[f]=v;S.dirty=true;S.changed.add(r.id);setMsg("Unsaved changes");calc(r.id);
+  r[f]=v;
+  if(f==="village"&&v&&r.target===""&&!grpOf(r.date).target&&/_1$/.test(r.id)){ /* default target 25 for a planned Collector camp */
+    r.target="25";const te=document.querySelector(`[data-id="${r.id}"][data-f="target"]`);if(te)te.value="25"}
+  S.dirty=true;S.changed.add(r.id);setMsg("Unsaved changes");calc(r.id);
 }
 function calc(id){
   const r=S.rows.find(x=>x.id===id);const reg=n(r.reg_upto)+n(r.reg_above);
@@ -387,7 +448,7 @@ function calc(id){
   ["je_mobile","a1_mobile","a2_mobile","a3_mobile"].forEach(f=>{const e=document.querySelector(`[data-id="${id}"][data-f="${f}"]`);if(e)e.classList.toggle("bad",!!r[f]&&r[f].length!==10)});
   $("w_"+id).textContent=w.join("  ");
 }
-function pickDate(d){S.date=d;renderSdn();window.scrollTo(0,0)}
+function pickDate(d){if(grpOf(d)!==G)pickGrp(grpOf(d).k);S.date=d;renderSdn();window.scrollTo(0,0)}
 function addCamp(){
   const k=Math.max(...myRows().filter(r=>r.date===S.date).map(r=>n(r.id.split("_").pop())),0)+1;
   const nr=blank(S.date,curSdn(),k);S.rows.push(nr);S.changed.add(nr.id);S.dirty=true;setMsg("Unsaved changes");renderSdn();
@@ -396,14 +457,22 @@ function addCamp(){
 function delCamp(id){const np=camPh(id).length;if(!confirm(np?`Remove this camp? Its ${np} photo(s) must be deleted first.`:"Remove this camp?"))return;
   if(np){alert("Please delete the photos of this camp first.");return}S.rows=S.rows.filter(r=>r.id!==id);S.changed.delete(id);S.deleted.add(id);S.dirty=true;setMsg("Unsaved changes");renderSdn()}
 async function saveAll(){
-  const chk=isAdm()?S.rows.filter(r=>S.changed.has(r.id)):S.rows;
+  /* Division: changed rows. SDN: rows already in sheet + changed rows (untouched blank dates are not sent) */
+  const chk=S.rows.filter(r=>S.changed.has(r.id)||(!isAdm()&&S.serverIds.has(r.id)));
+  const plan=unsavedPlan();
   const goTo=r=>{if(isAdm())$("admSdn").value=r.sdn;pickDate(r.date)};
   const bad=chk.filter(r=>["je_mobile","a1_mobile","a2_mobile","a3_mobile"].some(f=>r[f]&&r[f].length!==10));
   if(bad.length){setMsg(`Mobile No. must be 10 digits (check ${bad[0].sdn} ${dmy(bad[0].date)}).`,true);goTo(bad[0]);return}
-  if(isAdm()&&!S.changed.size&&!S.deleted.size){setMsg("No changes to save.");return}
+  if(isAdm()&&!S.changed.size&&!S.deleted.size&&!plan.length){setMsg("No changes to save.");return}
   $("saveBtn").disabled=true;setMsg("Saving...");
   try{
-    const body={action:"save",login:S.login,pin:S.pin,rows:isAdm()?S.rows.filter(r=>S.changed.has(r.id)):S.rows};
+    if(plan.length){ /* add programme camps too, but never over a row someone else saved meanwhile */
+      const l=await api({action:"list",login:S.login,pin:S.pin});
+      if(!l.ok){setMsg(l.error,true);$("saveBtn").disabled=false;return}
+      const have=new Set(l.rows.map(r=>r.id));chk.push(...plan.filter(r=>!have.has(r.id)));
+      if(isAdm()&&!chk.length&&!S.deleted.size){await loadAll(true);setMsg("No changes to save.");$("saveBtn").disabled=false;return}
+    }
+    const body={action:"save",login:S.login,pin:S.pin,rows:chk};
     if(isAdm())body.deleted=[...S.deleted];
     const r=await api(body);
     if(r.ok){body.rows.forEach(x=>S.serverIds.add(x.id));S.dirty=false;S.changed.clear();S.deleted.clear();setMsg(`Saved successfully (${r.at})`,false,true);
@@ -427,11 +496,11 @@ function renderRep(){
   if(!$("repTxt")||!$("rDate").value)return;
   const d=$("rDate").value,cum=$("rType").value==="cum";
   const pick=r=>cum?r.date<=d:r.date===d;
-  const sum=sdn=>{const o={inst:0,ven:0,up:0,ab:0};S.rows.filter(r=>(!sdn||r.sdn===sdn)&&pick(r)).forEach(r=>{o.inst+=n(r.install);o.ven+=n(r.vendor);o.up+=n(r.reg_upto);o.ab+=n(r.reg_above)});return o};
+  const sum=sdn=>{const o={inst:0,ven:0,up:0,ab:0};gRows().filter(r=>(!sdn||r.sdn===sdn)&&pick(r)).forEach(r=>{o.inst+=n(r.install);o.ven+=n(r.vendor);o.up+=n(r.reg_upto);o.ab+=n(r.reg_above)});return o};
   const blk=o=>`(1) Nos of RTS Commissioned: ${p2(o.inst)}\n(2) Nos of Vendors selected: ${p2(o.ven)}\n(3) Nos of new application rec'd upto 2.18 KW: ${p2(o.up)}`+(o.ab?`\nAbove 2.18 KW – ${p2(o.ab)} nos.`:"");
   const t=sum(null),tot=t.up+t.ab;
   const dd=d.split("-").reverse().join("/");
-  let txt=`PMSG Report – Bodeli Division\nDate: ${cum?"18/11/2026 to "+dd+" (Cumulative)":dd}\n`;
+  let txt=`PMSG Report – Bodeli Division\nDate: ${cum?dmy(DATES[0]).replace(/-/g,"/")+" to "+dd+" (Cumulative)":dd}\n`;
   REP_ORDER.forEach(([k,lab])=>{txt+=`👉🏻${lab} SDN\n${blk(sum(k))}\n`});
   txt+=`👉🏻 Total – Bodeli Division\n${blk(t)}\n(Total application – ${tot}: Selected – ${t.ven}, Pending – ${tot-t.ven})`;
   $("repTxt").value=txt;$("repMsg").textContent="";
@@ -499,7 +568,7 @@ async function delPhoto(pid,id){
 function renderPhotos(){
   if(!$("phList"))return;
   const fs=$("pSdn").value,fd=$("pDate").value;
-  const ps=S.photos.filter(p=>(!fs||p.sdn===fs)&&(!fd||p.date===fd));
+  const ps=gPhotos().filter(p=>(!fs||p.sdn===fs)&&(!fd||p.date===fd));
   const g={};ps.forEach(p=>{(g[p.entry_id]=g[p.entry_id]||[]).push(p)});
   const keys=Object.keys(g).sort((a,b)=>{const x=g[a][0],y=g[b][0];return (x.date+SDNS.indexOf(x.sdn)+a).localeCompare(y.date+SDNS.indexOf(y.sdn)+b)});
   $("phList").innerHTML=keys.length?`<p style="font-size:12px;color:var(--mut)">${ps.length} photos</p>`+keys.map(k=>{const p0=g[k][0],row=S.rows.find(r=>r.id===k);
@@ -514,15 +583,13 @@ async function loadAll(keep){
   if(!keep)$("d_sum").innerHTML="<p>Loading...</p>";
   const r=await api({action:"list",login:S.login,pin:S.pin});
   if(!r.ok){$("d_sum").innerHTML=`<p class="no">${esc(r.error)}</p>`;return}
-  S.rows=r.rows;S.serverIds=new Set(r.rows.map(x=>x.id));S.dirty=false;S.changed.clear();S.deleted.clear();
+  S.rows=r.rows;S.serverIds=new Set(r.rows.map(x=>x.id));S.dirty=false;S.changed.clear();S.deleted.clear();addMissing(SDNS);
   await loadPhotos();
   initFilters();
   renderPhotos();
-  if(!$("rDate").options.length){$("rDate").innerHTML=DATES.map(d=>`<option value="${d}">${dLab(d)}</option>`).join("");
-    const td=new Date().toISOString().slice(0,10);$("rDate").value=DATES.includes(td)?td:DATES[0];}
   renderRep();
   if(!$("admSdn").options.length)$("admSdn").innerHTML=SDNS.map(s=>`<option>${s}</option>`).join("");
-  setSt(`Division · ${S.rows.filter(r=>r.village).length} villages planned`);
+  showSt();
   renderSum();renderStatus();renderAll();if(!$("sdnView").classList.contains("hide"))renderSdn();
 }
 function dTab(b){
@@ -536,7 +603,7 @@ function dTab(b){
   if(ed&&isAdm()){setMsg("");renderSdn()}
 }
 function agg(key,keys){
-  const out=keys.map(k=>{const rs=S.rows.filter(r=>r[key]===k);const o={k,camps:rs.filter(r=>r.village).length};NUM.forEach(f=>o[f]=rs.reduce((a,r)=>a+n(r[f]),0));o.reg=o.reg_upto+o.reg_above;o.pend=o.target-o.reg;o.ach=o.target?o.reg/o.target:null;return o});
+  const out=keys.map(k=>{const rs=gRows().filter(r=>r[key]===k);const o={k,camps:rs.filter(r=>r.village).length};NUM.forEach(f=>o[f]=rs.reduce((a,r)=>a+n(r[f]),0));o.reg=o.reg_upto+o.reg_above;o.pend=o.target-o.reg;o.ach=o.target?o.reg/o.target:null;return o});
   const t={k:"TOTAL",camps:0};NUM.forEach(f=>t[f]=0);out.forEach(o=>{t.camps+=o.camps;NUM.forEach(f=>t[f]+=o[f])});t.reg=t.reg_upto+t.reg_above;t.pend=t.target-t.reg;t.ach=t.target?t.reg/t.target:null;
   return {rows:out,tot:t};
 }
@@ -554,15 +621,15 @@ function renderSum(){
           :sumTable(`Date-wise Summary – ${esc(S.login)} SDN`,"Date",dw,lab));
 }
 function renderStatus(){
-  const last={};S.rows.forEach(r=>{if(r.updated_at)last[r.sdn]=r.updated_at});
+  const last={};gRows().forEach(r=>{if(r.updated_at)last[r.sdn]=r.updated_at});
   $("d_status").innerHTML=`<div class="card"><b style="color:var(--b)">Village entry status (✓ = village entered, ✗ = pending)</b><div class="tbl" style="margin-top:8px"><table><tr><th>SDN</th>${DATES.map(thD).join("")}<th>Last Updated</th></tr>
-  ${SDNS.map(s=>`<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.rows.filter(r=>r.sdn===s&&r.date===d&&r.village).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c?"✓"+(c>1?" "+c:""):"✗"}</td>`}).join("")}<td>${esc(last[s]||"-")}</td></tr>`).join("")}</table></div></div>
+  ${SDNS.map(s=>`<tr><td class="l">${s}</td>${DATES.map(d=>{const c=gRows().filter(r=>r.sdn===s&&r.date===d&&r.village).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c?"✓"+(c>1?" "+c:""):"✗"}</td>`}).join("")}<td>${esc(last[s]||"-")}</td></tr>`).join("")}</table></div></div>
   <div class="card"><b style="color:var(--b)">Photo upload status (No. of photos)</b><div class="tbl" style="margin-top:8px"><table><tr><th>SDN</th>${DATES.map(thD).join("")}<th>Total</th></tr>
-  ${SDNS.map(s=>{const t=S.photos.filter(p=>p.sdn===s).length;return `<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.photos.filter(p=>p.sdn===s&&p.date===d).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c||"✗"}</td>`}).join("")}<td><b>${t}</b></td></tr>`}).join("")}</table></div></div>`;
+  ${SDNS.map(s=>{const t=gPhotos().filter(p=>p.sdn===s).length;return `<tr><td class="l">${s}</td>${DATES.map(d=>{const c=S.photos.filter(p=>p.sdn===s&&p.date===d).length;return `<td class="${c?"ok":"no"}${HOL[d]?" hc":""}">${c||"✗"}</td>`}).join("")}<td><b>${t}</b></td></tr>`}).join("")}</table></div></div>`;
 }
 function renderAll(){
   const fs=$("fSdn").value,fd=$("fDate").value;
-  const rs=S.rows.filter(r=>(!fs||r.sdn===fs)&&(!fd||r.date===fd));
+  const rs=gRows().filter(r=>(!fs||r.sdn===fs)&&(!fd||r.date===fd));
   $("allTbl").innerHTML=`<table><tr><th>Sr.</th>${COLS.map(c=>`<th>${c[1]}</th>`).join("")}<th>Pending</th><th>Achievement %</th><th>Remarks</th><th>Last Updated</th></tr>
   ${rs.map((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);return `<tr><td>${i+1}</td>${COLS.map(([f])=>f==="date"?`<td class="l${HOL[r.date]?" hc":""}">${dmy(r.date)}<br><small>${dSh(r.date)}</small>${HOL[r.date]?` <span class="holtag">${HOL[r.date]}</span>`:""}</td>`:`<td class="${NUM.includes(f)?"":"l"}">${esc(r[f])}</td>`).join("")}<td>${r.target===""?"":n(r.target)-reg}</td><td>${n(r.target)?(reg*100/n(r.target)).toFixed(1)+"%":""}</td><td class="l">${esc(r.remarks)}</td><td>${esc(r.updated_at)}</td></tr>`}).join("")}</table>`;
 }
@@ -571,8 +638,8 @@ function downloadXlsx(){
   if(!isAdm()&&S.dirty){setMsg("Please Save your changes first, then download Excel.",true);return}
   const who=isAdm()?"Bodeli":S.login;
   const H=["Sr. No.","Date","Day",...COLS.slice(1).map(c=>c[1]),"Registration Pending (Nos.)","Achievement %","Remarks","Photos (Nos.)","Last Updated"];
-  const data=[["MADHYA GUJARAT VIJ COMPANY LIMITED – BODELI DIVISION"+(isAdm()?"":" – "+S.login.toUpperCase()+" SDN")],["PM Surya Ghar: Muft Bijli Yojana – Solar Registration & Vendor Selection Camp Planning (18-11-2026 to 30-11-2026)"],[],H];
-  S.rows.forEach((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);
+  const data=[["MADHYA GUJARAT VIJ COMPANY LIMITED – BODELI DIVISION"+(isAdm()?"":" – "+S.login.toUpperCase()+" SDN")],[`PM Surya Ghar: Muft Bijli Yojana – Solar Registration & Vendor Selection Camp Planning – ${G.name} (${dmy(DATES[0])} to ${dmy(DATES[DATES.length-1])})`],[],H];
+  gRows().forEach((r,i)=>{const reg=n(r.reg_upto)+n(r.reg_above);
     data.push([i+1,dmy(r.date),dayName(r.date)+(HOL[r.date]?" ("+HOL[r.date]+")":""),...COLS.slice(1).map(([f])=>NUM.includes(f)?(r[f]===""?"":n(r[f])):r[f]),r.target===""?"":n(r.target)-reg,n(r.target)?+(reg/n(r.target)).toFixed(3):"",r.remarks,S.photos.filter(p=>p.entry_id===r.id).length,r.updated_at])});
   const ws=XLSX.utils.aoa_to_sheet(data);ws["!cols"]=H.map((h,i)=>({wch:i===2?24:i<3?11:Math.min(Math.max(h.length,12),24)}));
   ws["!merges"]=[{s:{r:0,c:0},e:{r:0,c:H.length-1}},{s:{r:1,c:0},e:{r:1,c:H.length-1}}];
@@ -583,7 +650,7 @@ function downloadXlsx(){
   b.rows.forEach((o,i)=>S1.push([i+1,dmy(o.k),dayName(o.k)+(HOL[o.k]?" ("+HOL[o.k]+")":""),...sumVals(o)]));S1.push(["TOTAL","","",...sumVals(b.tot)]);
   const ws2=XLSX.utils.aoa_to_sheet(S1);ws2["!cols"]=[{wch:7},{wch:14},{wch:14},...SUMH.map(()=>({wch:14}))];
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Planning");XLSX.utils.book_append_sheet(wb,ws2,"Summary");
-  XLSX.writeFile(wb,`Solar_Camp_Planning_${who}_${new Date().toLocaleDateString("en-GB").replace(/\//g,"-")}.xlsx`);
+  XLSX.writeFile(wb,`${G.file}_${who}_${new Date().toLocaleDateString("en-GB").replace(/\//g,"-")}.xlsx`);
 }
 
 /* ---------- init ---------- */
