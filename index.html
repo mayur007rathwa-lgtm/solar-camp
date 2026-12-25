@@ -67,6 +67,13 @@ tr.tot td{background:var(--g);font-weight:bold}
 .gtab{background:#fff;color:var(--b);border:2px solid var(--b2);border-radius:8px;padding:10px 8px;min-height:44px;font-weight:bold;font-size:14px;line-height:1.3}
 .gtab small{display:block;font-weight:normal;font-size:11px;margin-top:2px}
 .gtab.on{background:var(--b);color:#fff;border-color:var(--b)}
+.chip .vn{display:block;color:#1b5e20;font-weight:bold;font-size:11px;white-space:nowrap}
+.chip.on .vn{color:#b9f6ca}
+.chip.named{border-radius:12px}
+.daybox{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.dcamp{background:#fff;color:var(--b);border:1px solid var(--b2);border-radius:8px;padding:6px 12px;min-height:44px;text-align:left}
+.dcamp small{display:block;font-size:11px;font-weight:normal}
+.dcamp.on{background:var(--g);border-color:#2e7d32}
 .tab.on{background:var(--b);color:#fff}
 .ok{color:#2e7d32;font-weight:bold}.no{color:var(--r)}
 th small{font-weight:normal;font-size:10px;opacity:.9}
@@ -207,7 +214,7 @@ const dRange=(from,to)=>{const a=[];for(let d=new Date(from+"T00:00:00Z"),e=new 
 const GROUPS=[
   {k:"mgvcl",name:"MGVCL Camps",file:"Solar_Camp_Planning",target:"25",dates:dRange("2026-11-18","2026-11-30")},
   /* zeroTarget = Target is always 0 in this group (not editable), so Pending is 0 and Achievement is "-" */
-  {k:"coll",name:"Collector office Camps",file:"Collector_Office_Camps",target:"0",zeroTarget:true,extra:["Sankheda","Koshindra"],dates:dRange("2026-12-18","2027-01-30")}];
+  {k:"coll",name:"Collector office Camps",file:"Collector_Office_Camps",target:"0",zeroTarget:true,names:true,extra:["Sankheda","Koshindra"],dates:dRange("2026-12-18","2027-01-30")}];
 /* extra = SDNs of Dabhoi Division whose camps are shown only in Division login, only in this group */
 const ALL_SDNS=[...SDNS,...GROUPS.flatMap(g=>g.extra||[])];
 const gSdns=()=>[...SDNS,...(G.extra||[])];
@@ -330,7 +337,27 @@ function pickGrp(k){
   const g=GROUPS.find(x=>x.k===k);if(g===G)return;
   useGrp(g);initFilters();showSt();renderSum();renderAll();renderPhotos();
   if(isAdm()){renderStatus();renderRep()}
-  renderSdn();
+  S.date=G.names?campDate():S.date;campSdn();renderSdn();
+}
+/* names group: camps of a date (Division: all SDNs, SDN: own) – shown under each date and above the form */
+const dayCamps=d=>gRows().filter(r=>r.date===d&&r.village);
+/* today if it has a camp, else next camp date, else last camp date */
+function campDate(){
+  const ds=DATES.filter(d=>dayCamps(d).length),t=todayIST();
+  return ds.find(d=>d>=t)||ds[ds.length-1]||S.date;
+}
+/* Division: if selected SDN has no camp on this date, open an SDN that has one */
+function campSdn(){
+  if(!G.names||!isAdm())return;
+  const c=dayCamps(S.date);if(c.length&&!c.some(r=>r.sdn===curSdn()))$("admSdn").value=c[0].sdn;
+}
+function openSdn(s){$("admSdn").value=s;renderSdn()}
+function dayBox(){
+  if(!G.names)return "";
+  const c=dayCamps(S.date);
+  return `<div class="card daybox"><b>Camps on ${dmy(S.date)}:</b> ${c.length?"":"No camp planned on this date."}
+  ${c.map(r=>isAdm()?`<button class="dcamp ${r.sdn===curSdn()?"on":""}" onclick="openSdn('${r.sdn}')"><b>${esc(r.village)}</b><small>${esc(r.sdn)} SDN · ${esc(r.venue||"-")}</small></button>`
+    :`<span class="dcamp on"><b>${esc(r.village)}</b><small>${esc(r.venue||"-")}</small></span>`).join("")}</div>`;
 }
 /* first opening: group running today, else the latest one started */
 function firstGrp(){const t=todayIST();useGrp(GROUPS.filter(g=>g.dates[0]<=t).pop()||GROUPS[0])}
@@ -370,7 +397,7 @@ async function loadSdn(){
   if(!r.ok){setMsg(r.error,true);return}
   S.rows=r.rows;S.serverIds=new Set(r.rows.map(x=>x.id));S.changed.clear();S.deleted.clear();addMissing([S.login]);
   await loadPhotos();
-  setMsg("");initFilters();renderSdn();renderSdnTabs();
+  setMsg("");initFilters();if(!S.loaded&&G.names)S.date=campDate();S.loaded=true;renderSdn();renderSdnTabs();
 }
 /* SDN read-only tabs (data = own SDN rows only, as returned by server) */
 function renderSdnTabs(){renderSum();renderAll();renderPhotos()}
@@ -391,14 +418,14 @@ function renderSdn(){
    <div class="kpi"><span>Installation</span><b>${t.install}</b></div><div class="kpi"><span>Achievement</span><b>${t.target?(reg*100/t.target).toFixed(1)+"%":"-"}</b></div>`;
   // date chips
   $("dateChips").innerHTML=DATES.map(d=>{
-    const done=myRows().some(r=>r.date===d&&r.village);
+    const vs=G.names?dayCamps(d):[],done=G.names?vs.length:myRows().some(r=>r.date===d&&r.village);
     const lk=isLocked(d);
-    return `<button class="chip ${d===S.date?"on":""} ${isSun(d)?"sun":""} ${HOL[d]?"hol":""} ${done?"done":""} ${lk?"lock":""}" onclick="pickDate('${d}')">${dmy(d).slice(0,5)}<br><small>${lk?"🔒 ":""}${dSh(d)}</small>${HOL[d]?`<br><span class="holtag">${HOL[d]}</span>`:""}</button>`}).join("");
+    return `<button class="chip ${d===S.date?"on":""} ${isSun(d)?"sun":""} ${HOL[d]?"hol":""} ${done?"done":""} ${lk?"lock":""} ${vs.length?"named":""}" onclick="pickDate('${d}')">${dmy(d).slice(0,5)}<br><small>${lk?"🔒 ":""}${dSh(d)}</small>${HOL[d]?`<br><span class="holtag">${HOL[d]}</span>`:""}${vs.map(r=>`<span class="vn">${esc(r.village)}</span>`).join("")}</button>`}).join("");
   const on=$("dateChips").querySelector(".on"),box=$("dateChips"); // keep selected date visible
   if(on){const x=on.offsetLeft-box.offsetLeft;if(x<box.scrollLeft||x+on.offsetWidth>box.scrollLeft+box.clientWidth)box.scrollLeft=x-8}
   // camps
   const list=myRows().filter(r=>r.date===S.date);
-  $("camps").innerHTML=`<p style="margin:4px 0 8px;font-weight:bold;color:var(--b)">${dmy(S.date)} – ${dayName(S.date)}${HOL[S.date]?` <span class="holtag">${HOL[S.date]}</span>`:""}${isSun(S.date)?" (Sunday – fill only if camp organised)":""}</p>`+
+  $("camps").innerHTML=`<p style="margin:4px 0 8px;font-weight:bold;color:var(--b)">${dmy(S.date)} – ${dayName(S.date)}${HOL[S.date]?` <span class="holtag">${HOL[S.date]}</span>`:""}${isSun(S.date)?" (Sunday – fill only if camp organised)":""}</p>`+dayBox()+
     (isLocked(S.date)?`<div class="lockbar">🔒 Date is over – entries of ${dmy(S.date)} are locked and cannot be edited. For any correction, please contact Division office.</div>`:"")+
     list.map((r,i)=>campHtml(r,i)).join("");
   list.forEach(r=>calc(r.id));
@@ -455,7 +482,7 @@ function calc(id){
   ["je_mobile","a1_mobile","a2_mobile","a3_mobile"].forEach(f=>{const e=document.querySelector(`[data-id="${id}"][data-f="${f}"]`);if(e)e.classList.toggle("bad",!!r[f]&&r[f].length!==10)});
   $("w_"+id).textContent=w.join("  ");
 }
-function pickDate(d){if(grpOf(d)!==G)pickGrp(grpOf(d).k);S.date=d;renderSdn();window.scrollTo(0,0)}
+function pickDate(d,keep){if(grpOf(d)!==G)pickGrp(grpOf(d).k);S.date=d;if(!keep)campSdn();renderSdn();window.scrollTo(0,0)}
 function addCamp(){
   const k=Math.max(...myRows().filter(r=>r.date===S.date).map(r=>n(r.id.split("_").pop())),0)+1;
   const nr=blank(S.date,curSdn(),k);S.rows.push(nr);S.changed.add(nr.id);S.dirty=true;setMsg("Unsaved changes");renderSdn();
@@ -467,7 +494,7 @@ async function saveAll(){
   /* Division: changed rows. SDN: rows already in sheet + changed rows (untouched blank dates are not sent) */
   const chk=S.rows.filter(r=>S.changed.has(r.id)||(!isAdm()&&S.serverIds.has(r.id)));
   const plan=unsavedPlan();
-  const goTo=r=>{if(grpOf(r.date)!==G)pickGrp(grpOf(r.date).k);if(isAdm())$("admSdn").value=r.sdn;pickDate(r.date)};
+  const goTo=r=>{if(grpOf(r.date)!==G)pickGrp(grpOf(r.date).k);if(isAdm())$("admSdn").value=r.sdn;pickDate(r.date,true)};
   const bad=chk.filter(r=>["je_mobile","a1_mobile","a2_mobile","a3_mobile"].some(f=>r[f]&&r[f].length!==10));
   if(bad.length){setMsg(`Mobile No. must be 10 digits (check ${bad[0].sdn} ${dmy(bad[0].date)}).`,true);goTo(bad[0]);return}
   if(isAdm()&&!S.changed.size&&!S.deleted.size&&!plan.length){setMsg("No changes to save.");return}
@@ -605,6 +632,7 @@ async function loadAll(keep){
   initFilters();
   renderPhotos();
   renderRep();
+  if(!S.loaded&&G.names){S.date=campDate();campSdn()}S.loaded=true;
   showSt();
   renderSum();renderStatus();renderAll();if(!$("sdnView").classList.contains("hide"))renderSdn();
 }
